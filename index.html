@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Buddy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: left rail shows the four agents as a live pipeline; the right panel shows the current agent's work. */
+:root{
+  --bg:#f4f6f5; --surface:#ffffff; --ink:#14201d; --muted:#5b6b66; --line:#d7dfdc;
+  --accent:#0f6b5c; --accent-ink:#ffffff; --warn:#b4540a; --good:#1c7a45; --bad:#b3261e; --tint:#e6f1ee;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--surface:#17221f;--ink:#e6eeeb;--muted:#9bb0a9;--line:#2a3a36;--accent:#4fc3ab;--accent-ink:#06211b;--warn:#f0a263;--good:#58c98a;--bad:#ff8a80;--tint:#1c2e2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1715;--surface:#17221f;--ink:#e6eeeb;--muted:#9bb0a9;--line:#2a3a36;--accent:#4fc3ab;--accent-ink:#06211b;--warn:#f0a263;--good:#58c98a;--bad:#ff8a80;--tint:#1c2e2a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:20px}
+h1{font:700 30px/1.1 var(--display);margin:0;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.rail{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px}
+.agent{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 8px;border-bottom:1px solid var(--line)}
+.agent:last-child{border-bottom:0}
+.dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:500 12px var(--mono);color:var(--muted)}
+.agent[data-s="running"] .dot{border-color:var(--accent);color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.agent[data-s="done"] .dot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.agent[data-s="error"] .dot{border-color:var(--bad);color:var(--bad)}
+@keyframes pulse{50%{box-shadow:0 0 0 5px var(--tint)}}
+.agent b{display:block;font:600 15px var(--body)}
+.agent span{display:block;font-size:13px;color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;min-width:0}
+.panel h2{font:700 22px/1.2 var(--display);margin:0 0 6px}
+.panel .sub{color:var(--muted);margin:0 0 16px}
+textarea{width:100%;min-height:200px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);resize:vertical}
+textarea:focus,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+button{font:600 15px var(--body);padding:10px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.file{font-size:14px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+.err{color:var(--bad);margin-top:12px}
+.concepts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.concepts li{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.concepts li b{display:block;margin-bottom:2px}
+.concepts li small{color:var(--muted)}
+.tag{display:inline-block;font:500 11px var(--mono);padding:2px 6px;border-radius:4px;background:var(--tint);color:var(--accent);margin-bottom:6px}
+.tag.weak{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.tag.strong{background:transparent;border:1px solid var(--good);color:var(--good)}
+.q{border-top:1px solid var(--line);padding:16px 0}
+.q:first-of-type{border-top:0}
+.q p{margin:0 0 10px;font-weight:600}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:400}
+.opt[aria-pressed="true"]{border-color:var(--accent);background:var(--tint)}
+.opt.right{border-color:var(--good);background:var(--tint)}
+.opt.wrong{border-color:var(--bad)}
+.score{font:700 44px/1 var(--display);color:var(--accent)}
+.fix{border-left:3px solid var(--warn);padding:4px 0 4px 14px;margin:14px 0}
+.fix h3{margin:0 0 4px;font-size:16px}
+.fix p{margin:4px 0}
+.fix .tip{color:var(--muted);font-style:italic}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.field input{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:15px var(--body)}
+.days{display:grid;gap:12px;margin-top:14px}
+.day{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.day header{margin:0;padding:10px 12px;background:var(--tint);justify-content:space-between;gap:8px}
+.day header b{font:600 15px var(--body)}
+.day header span{font:500 12px var(--mono);color:var(--muted)}
+.day ul{margin:0;padding:10px 12px 12px 28px}
+.day li{margin:4px 0}
+.day li em{font-style:normal;font:500 12px var(--mono);color:var(--muted)}
+</style>
+<div class="app">
+  <header>
+    <h1>Study Buddy</h1>
+    <p>Four agents turn your notes into a quiz, explanations and a revision plan.</p>
+  </header>
+  <div class="grid">
+    <nav class="rail" id="rail" aria-label="Pipeline"></nav>
+    <main class="panel" id="panel"></main>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+"use strict";
+var AGENTS=[
+  {id:"extractor",name:"Extractor",idle:"Pulls key concepts from your notes"},
+  {id:"quiz",name:"Quiz agent",idle:"Writes questions on each concept"},
+  {id:"tutor",name:"Tutor",idle:"Explains what you got wrong"},
+  {id:"planner",name:"Planner",idle:"Builds your revision schedule"}
+];
+var SAMPLE_NOTES="EXAMPLE NOTES: Photosynthesis\n\nPhotosynthesis converts light energy into chemical energy stored in glucose. It happens in chloroplasts. The light-dependent reactions occur in the thylakoid membranes: chlorophyll absorbs light, water is split (photolysis) releasing oxygen, and ATP and NADPH are produced. The Calvin cycle occurs in the stroma: CO2 is fixed by the enzyme RuBisCO onto RuBP, then reduced using ATP and NADPH to make G3P, which forms glucose. Rate of photosynthesis is limited by light intensity, CO2 concentration and temperature. At high temperatures enzymes denature and the rate falls. C4 plants such as maize separate CO2 fixation spatially from the Calvin cycle to reduce photorespiration. CAM plants such as cacti separate them in time, opening stomata at night.";
+var S={notes:"",stage:"input",status:{},msg:{},concepts:[],title:"",questions:[],answers:{},submitted:false,tutor:null,plan:null,exam:"",mins:45,error:"",busy:false};
+var sample=null;
+var useApi=false; /* true when running outside claude.ai: calls /api/ask instead */
+AGENTS.forEach(function(a){S.status[a.id]="idle";S.msg[a.id]=a.idle});
+
+function h(tag,props){
+  var e=document.createElement(tag);
+  if(props)for(var k in props){
+    if(k==="class")e.className=props[k];
+    else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),props[k]);
+    else e.setAttribute(k,props[k]);
+  }
+  for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c==null)continue;e.appendChild(typeof c==="string"||typeof c==="number"?document.createTextNode(String(c)):c)}
+  return e;
+}
+function setAgent(id,s,m){S.status[id]=s;if(m)S.msg[id]=m;drawRail()}
+
+function drawRail(){
+  var rail=document.getElementById("rail");rail.textContent="";
+  AGENTS.forEach(function(a,i){
+    var s=S.status[a.id];
+    var d=h("div",{class:"agent","data-s":s},h("div",{class:"dot"},s==="done"?"✓":String(i+1)),h("div",null,h("b",null,a.name),h("span",null,S.msg[a.id])));
+    rail.appendChild(d);
+  });
+}
+
+async function ask(prompt){
+  var r;
+  if(useApi){
+    var resp;
+    try{resp=await fetch("/api/ask",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({prompt:prompt})})}
+    catch(e){throw new Error("Could not reach the server. Check your connection and try again.")}
+    var data=null;try{data=await resp.json()}catch(_){}
+    if(!resp.ok)throw new Error((data&&data.error)||"The server returned an error ("+resp.status+").");
+    var t=String((data&&data.text)||"");
+    var a=t.indexOf("{"),b=t.lastIndexOf("}");
+    if(a<0||b<=a)throw new Error("The agent returned something unreadable. Try again.");
+    try{r=JSON.parse(t.slice(a,b+1))}catch(_){throw new Error("The agent returned something unreadable. Try again.")}
+  }else{
+    if(!sample)throw new Error("This page needs permission to ask Claude. Open it in claude.ai and allow it.");
+    try{r=await sample.json(prompt)}catch(e){throw new Error((e&&e.message)||"Claude could not answer. Try again.")}
+  }
+  if(!r||typeof r!=="object")throw new Error("The agent returned something unreadable. Try again.");
+  return r;
+}
+
+async function readFile(f){
+  var name=f.name.toLowerCase();
+  if(name.endsWith(".pdf")){
+    if(!window.pdfjsLib)throw new Error("PDF reader did not load. Paste the text instead.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    var buf=await f.arrayBuffer();
+    var pdf=await window.pdfjsLib.getDocument({data:buf}).promise;
+    var out=[];
+    for(var p=1;p<=Math.min(pdf.numPages,40);p++){
+      var page=await pdf.getPage(p);var tc=await page.getTextContent();
+      out.push(tc.items.map(function(it){return it.str}).join(" "));
+    }
+    var t=out.join("\n\n").trim();
+    if(t.length<40)throw new Error("No text found in this PDF (it may be scanned). Paste the text instead.");
+    return t;
+  }
+  return await f.text();
+}
+
+/* ---------- Agents ---------- */
+async function runExtractor(){
+  setAgent("extractor","running","Reading your notes...");
+  var text=S.notes.slice(0,24000);
+  var r=await ask("You are the Extractor agent in a study pipeline. Read the student's notes and extract the key concepts worth learning.\nReturn ONLY JSON: {\"title\":string,\"concepts\":[{\"id\":\"c1\",\"name\":string (max 6 words),\"summary\":string (1-2 sentences, from the notes),\"importance\":1|2|3}]}\nGive 6 to 10 concepts, ids c1, c2, ... Use only what the notes say.\n\nNOTES:\n"+text);
+  if(!Array.isArray(r.concepts)||r.concepts.length<2)throw new Error("The Extractor found no concepts. Add more notes and try again.");
+  S.title=String(r.title||"Your notes");
+  S.concepts=r.concepts.map(function(c,i){return{id:String(c.id||"c"+(i+1)),name:String(c.name||"Concept "+(i+1)),summary:String(c.summary||""),importance:Number(c.importance)||2}});
+  setAgent("extractor","done",S.concepts.length+" concepts found");
+}
+async function runQuiz(){
+  setAgent("quiz","running","Writing questions...");
+  var r=await ask("You are the Quiz agent. Write a multiple-choice quiz covering the concepts below, using only facts from them. Aim at understanding, not word-for-word recall.\nReturn ONLY JSON: {\"questions\":[{\"id\":\"q1\",\"conceptId\":string (one of the concept ids),\"q\":string,\"options\":[4 strings],\"answer\":0-3 index of the correct option}]}\nWrite 8 questions (fewer if there are fewer than 8 concepts), at least one per important concept. Vary the position of the correct answer. Wrong options must be plausible.\n\nCONCEPTS:\n"+JSON.stringify(S.concepts));
+  var ids={};S.concepts.forEach(function(c){ids[c.id]=1});
+  var qs=(r.questions||[]).filter(function(q){return q&&q.q&&Array.isArray(q.options)&&q.options.length>=2&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<q.options.length});
+  if(qs.length<2)throw new Error("The Quiz agent returned no usable questions. Try again.");
+  S.questions=qs.map(function(q,i){return{id:"q"+(i+1),conceptId:ids[q.conceptId]?q.conceptId:S.concepts[0].id,q:String(q.q),options:q.options.map(String),answer:q.answer}});
+  S.answers={};S.submitted=false;
+  setAgent("quiz","done",S.questions.length+" questions ready");
+}
+function wrongList(){return S.questions.filter(function(q){return S.answers[q.id]!==q.answer})}
+async function runTutor(){
+  var wrong=wrongList();
+  if(!wrong.length){S.tutor={items:[],summary:"Perfect score. Nothing to correct."};setAgent("tutor","done","Nothing to fix");return}
+  setAgent("tutor","running","Looking at "+wrong.length+" mistakes...");
+  var payload=wrong.map(function(q){var a=S.answers[q.id];return{id:q.id,question:q.q,studentAnswer:a==null?"(skipped)":q.options[a],correctAnswer:q.options[q.answer],concept:(S.concepts.find(function(c){return c.id===q.conceptId})||{}).summary||""}});
+  var r=await ask("You are the Tutor agent. A student got these quiz questions wrong. For each, explain the correct answer simply, name the likely misconception behind their answer (if skipped, say what is commonly confused), and give one short memory tip.\nReturn ONLY JSON: {\"summary\":string (2 sentences on the pattern in their mistakes),\"items\":[{\"id\":string,\"explanation\":string,\"misconception\":string,\"tip\":string}]}\n\nMISTAKES:\n"+JSON.stringify(payload));
+  S.tutor={summary:String(r.summary||""),items:Array.isArray(r.items)?r.items:[]};
+  setAgent("tutor","done",wrong.length+" explained");
+}
+function mastery(){
+  return S.concepts.map(function(c){
+    var qs=S.questions.filter(function(q){return q.conceptId===c.id});
+    var ok=qs.filter(function(q){return S.answers[q.id]===q.answer}).length;
+    return{id:c.id,name:c.name,importance:c.importance,asked:qs.length,correct:ok,status:!qs.length?"untested":ok===qs.length?"strong":"weak"};
+  });
+}
+function daysAvailable(){
+  if(!S.exam)return 7;
+  var d=Math.ceil((new Date(S.exam+"T00:00:00")-new Date(new Date().toDateString()))/864e5);
+  return Math.max(1,Math.min(14,d));
+}
+async function runPlanner(){
+  setAgent("planner","running","Building your schedule...");
+  var days=daysAvailable();
+  var r=await ask("You are the Planner agent. Build a revision schedule of exactly "+days+" day(s), about "+S.mins+" minutes per day.\nRules: weak and untested concepts get the most time and appear earliest; use spaced repetition (revisit weak concepts on later days); the last day is a mixed review and a retake of the quiz; each day has 2-4 sessions, each with a concept name taken from the list, a concrete activity (e.g. explain it aloud, draw a diagram, redo the questions), and minutes. Session minutes on a day must add up to about "+S.mins+".\nReturn ONLY JSON: {\"note\":string (one sentence of advice),\"days\":[{\"day\":1,\"focus\":string,\"sessions\":[{\"concept\":string,\"activity\":string,\"minutes\":number}]}]}\n\nMASTERY:\n"+JSON.stringify(mastery()));
+  if(!Array.isArray(r.days)||!r.days.length)throw new Error("The Planner returned no schedule. Try again.");
+  S.plan={note:String(r.note||""),days:r.days};
+  setAgent("planner","done",S.plan.days.length+"-day plan ready");
+}
+
+/* ---------- Flow ---------- */
+async function guarded(fn,agent){
+  S.busy=true;S.error="";render();
+  try{await fn()}catch(e){S.error=(e&&e.message)||"Something went wrong.";if(agent)setAgent(agent,"error","Failed. Try again.")}
+  S.busy=false;render();
+}
+function startPipeline(){
+  AGENTS.forEach(function(a){S.status[a.id]="idle";S.msg[a.id]=a.idle});
+  S.tutor=null;S.plan=null;S.questions=[];S.answers={};S.submitted=false;
+  guarded(async function(){
+    S.stage="working";
+    await runExtractor();
+    await runQuiz();
+    S.stage="quiz";
+  },S.status.extractor==="running"?"extractor":"quiz").then(function(){if(S.stage==="working"&&S.error)S.stage="input"});
+}
+function submitQuiz(){
+  S.submitted=true;S.stage="review";
+  guarded(runTutor,"tutor");
+}
+function makePlan(){
+  guarded(async function(){await runPlanner();S.stage="plan"},"planner");
+}
+
+/* ---------- Views ---------- */
+function view(){
+  var p=h("div");
+  if(S.error)p.appendChild(h("p",{class:"err",role:"alert"},S.error));
+  if(S.stage==="input")return inputView(p);
+  if(S.stage==="working")return workingView(p);
+  if(S.stage==="quiz")return quizView(p);
+  if(S.stage==="review")return reviewView(p);
+  return planView(p);
+}
+function inputView(p){
+  var ta=h("textarea",{id:"notes","aria-label":"Your notes",placeholder:"Paste your notes here, or upload a .txt, .md or .pdf file."});
+  ta.value=S.notes;
+  ta.addEventListener("input",function(){S.notes=ta.value;go.disabled=S.notes.trim().length<80||S.busy});
+  var fi=h("input",{type:"file",id:"file",accept:".txt,.md,.pdf,text/plain,application/pdf"});
+  var fnote=h("span",{class:"file"},"");
+  fi.addEventListener("change",async function(){
+    var f=fi.files&&fi.files[0];if(!f)return;
+    fnote.textContent="Reading "+f.name+"...";
+    try{S.notes=await readFile(f);S.error="";ta.value=S.notes;fnote.textContent=f.name+" loaded ("+S.notes.length+" characters)";go.disabled=S.notes.trim().length<80}
+    catch(e){S.error=e.message;render()}
+  });
+  var go=h("button",{id:"go",onclick:startPipeline},"Run the pipeline");
+  go.disabled=S.notes.trim().length<80||S.busy;
+  var ex=h("button",{class:"ghost",onclick:function(){S.notes=SAMPLE_NOTES;render()}},"Try example notes");
+  p.appendChild(h("h2",null,"Start with your notes"));
+  p.appendChild(h("p",{class:"sub"},"Study material under about 24,000 characters works best. Long PDFs are trimmed to the first 40 pages."));
+  p.appendChild(ta);
+  p.appendChild(h("div",{class:"row"},go,ex,h("label",{class:"file",for:"file"},"Upload: "),fi,fnote));
+  return p;
+}
+function workingView(p){
+  p.appendChild(h("h2",null,"The agents are working"));
+  p.appendChild(h("p",{class:"sub"},"The Extractor reads first, then the Quiz agent writes questions from what it found. This takes under a minute."));
+  if(S.concepts.length){
+    var ul=h("ul",{class:"concepts"});
+    S.concepts.forEach(function(c){ul.appendChild(h("li",null,h("b",null,c.name),h("small",null,c.summary)))});
+    p.appendChild(ul);
+  }
+  return p;
+}
+function quizView(p){
+  p.appendChild(h("h2",null,S.title));
+  p.appendChild(h("p",{class:"sub"},S.concepts.length+" concepts extracted. Answer all "+S.questions.length+" questions, then submit."));
+  var ul=h("ul",{class:"concepts"});
+  S.concepts.forEach(function(c){ul.appendChild(h("li",null,h("span",{class:"tag"},"importance "+c.importance),h("b",null,c.name),h("small",null,c.summary)))});
+  var det=h("details",null,h("summary",null,"Show extracted concepts"),ul);
+  det.style.marginBottom="12px";
+  p.appendChild(det);
+  S.questions.forEach(function(q,qi){
+    var box=h("div",{class:"q"},h("p",null,(qi+1)+". "+q.q));
+    q.options.forEach(function(o,oi){
+      var b=h("button",{class:"opt","aria-pressed":S.answers[q.id]===oi?"true":"false",onclick:function(){S.answers[q.id]=oi;render()}},o);
+      box.appendChild(b);
+    });
+    p.appendChild(box);
+  });
+  var done=Object.keys(S.answers).length;
+  var sb=h("button",{onclick:submitQuiz},"Submit answers ("+done+"/"+S.questions.length+")");
+  sb.disabled=done<S.questions.length||S.busy;
+  p.appendChild(h("div",{class:"row"},sb));
+  return p;
+}
+function reviewView(p){
+  var wrong=wrongList(),total=S.questions.length;
+  p.appendChild(h("h2",null,"Your result"));
+  p.appendChild(h("div",{class:"score"},(total-wrong.length)+" / "+total));
+  var m=mastery();
+  var ul=h("ul",{class:"concepts"});
+  ul.style.margin="16px 0";
+  m.forEach(function(c){ul.appendChild(h("li",null,h("span",{class:"tag "+c.status},c.status+" "+c.correct+"/"+c.asked),h("b",null,c.name)))});
+  p.appendChild(ul);
+  if(S.tutor){
+    if(S.tutor.summary)p.appendChild(h("p",null,S.tutor.summary));
+    wrong.forEach(function(q){
+      var t=S.tutor.items.find(function(x){return x.id===q.id})||{};
+      var a=S.answers[q.id];
+      var f=h("div",{class:"fix"},h("h3",null,q.q),
+        h("p",null,"You chose: "+(a==null?"(skipped)":q.options[a])),
+        h("p",null,"Correct: "+q.options[q.answer]));
+      if(t.explanation)f.appendChild(h("p",null,String(t.explanation)));
+      if(t.misconception)f.appendChild(h("p",null,"Likely mix-up: "+String(t.misconception)));
+      if(t.tip)f.appendChild(h("p",{class:"tip"},"Tip: "+String(t.tip)));
+      p.appendChild(f);
+    });
+  }else if(S.busy)p.appendChild(h("p",{class:"sub"},"The Tutor is reviewing your answers..."));
+  if(S.tutor){
+    p.appendChild(h("h2",{style:"margin-top:24px"},"Plan your revision"));
+    var ex=h("input",{type:"date",id:"exam",value:S.exam,min:new Date().toISOString().slice(0,10)});
+    ex.addEventListener("change",function(){S.exam=ex.value});
+    var mi=h("input",{type:"number",id:"mins",min:10,max:240,step:5,value:String(S.mins)});
+    mi.addEventListener("change",function(){S.mins=Math.max(10,Math.min(240,Number(mi.value)||45))});
+    p.appendChild(h("div",{class:"row"},
+      h("label",{class:"field",for:"exam"},"Exam date (optional)",ex),
+      h("label",{class:"field",for:"mins"},"Minutes per day",mi)));
+    p.appendChild(h("p",{class:"note"},"No date set means a 7-day plan. Plans cover at most 14 days."));
+    var pb=h("button",{onclick:makePlan},"Build my schedule");pb.disabled=S.busy;
+    p.appendChild(h("div",{class:"row"},pb,h("button",{class:"ghost",onclick:function(){S.stage="input";AGENTS.forEach(function(a){S.status[a.id]="idle";S.msg[a.id]=a.idle});render();drawRail()}},"Start over")));
+  }
+  return p;
+}
+function planView(p){
+  p.appendChild(h("h2",null,"Your revision plan"));
+  if(S.plan.note)p.appendChild(h("p",{class:"sub"},S.plan.note));
+  var wrap=h("div",{class:"days"});
+  S.plan.days.forEach(function(d,i){
+    var ss=Array.isArray(d.sessions)?d.sessions:[];
+    var tot=ss.reduce(function(a,s){return a+(Number(s.minutes)||0)},0);
+    var ul=h("ul");
+    ss.forEach(function(s){ul.appendChild(h("li",null,h("b",null,String(s.concept||"")),": "+String(s.activity||"")+" ",h("em",null,"("+(Number(s.minutes)||0)+" min)")))});
+    wrap.appendChild(h("section",{class:"day"},h("header",null,h("b",null,"Day "+(d.day||i+1)+": "+String(d.focus||"")),h("span",null,tot+" min")),ul));
+  });
+  p.appendChild(wrap);
+  p.appendChild(h("div",{class:"row"},
+    h("button",{class:"ghost",onclick:function(){S.stage="review";render()}},"Back to results"),
+    h("button",{class:"ghost",onclick:function(){S.stage="input";AGENTS.forEach(function(a){S.status[a.id]="idle";S.msg[a.id]=a.idle});render();drawRail()}},"New notes")));
+  return p;
+}
+function render(){
+  var panel=document.getElementById("panel");
+  var keep=document.activeElement&&document.activeElement.id;
+  panel.textContent="";panel.appendChild(view());
+  drawRail();
+  if(keep){var e=document.getElementById(keep);if(e&&e.focus)try{e.focus()}catch(_){}}
+}
+
+render();
+if(window.claude&&typeof window.claude.use==="function"){
+  window.claude.use("sample").then(function(s){
+    sample=s;
+    if(!s){useApi=true;render()}
+  },function(){useApi=true;render()});
+}else{
+  useApi=true;
+}
+})();
+</script>
+</body>
+</html>
