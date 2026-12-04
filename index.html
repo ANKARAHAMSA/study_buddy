@@ -231,10 +231,15 @@ function startPipeline(){
   S.tutor=null;S.plan=null;S.questions=[];S.answers={};S.submitted=false;
   guarded(async function(){
     S.stage="working";
-    await runExtractor();
-    await runQuiz();
-    S.stage="quiz";
-  },S.status.extractor==="running"?"extractor":"quiz").then(function(){if(S.stage==="working"&&S.error)S.stage="input"});
+    try{
+      await runExtractor();
+      await runQuiz();
+      S.stage="quiz";
+    }catch(e){
+      S.stage="input";
+      throw e;
+    }
+  },null);
 }
 function submitQuiz(){
   S.submitted=true;S.stage="review";
