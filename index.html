@@ -195,7 +195,7 @@ async function runTutor(){
   if(!wrong.length){S.tutor={items:[],summary:"Perfect score. Nothing to correct."};setAgent("tutor","done","Nothing to fix");return}
   setAgent("tutor","running","Looking at "+wrong.length+" mistakes...");
   var payload=wrong.map(function(q){var a=S.answers[q.id];return{id:q.id,question:q.q,studentAnswer:a==null?"(skipped)":q.options[a],correctAnswer:q.options[q.answer],concept:(S.concepts.find(function(c){return c.id===q.conceptId})||{}).summary||""}});
-  var r=await ask("You are the Tutor agent. A student got these quiz questions wrong. For each, explain the correct answer simply, name the likely misconception behind their answer (if skipped, say what is commonly confused), and give one short memory tip.\nReturn ONLY JSON: {\"summary\":string (2 sentences on the pattern in their mistakes),\"items\":[{\"id\":string,\"explanation\":string,\"misconception\":string,\"tip\":string}]}\n\nMISTAKES:\n"+JSON.stringify(payload));
+  var r=await ask("You are the Tutor agent. A student got these quiz questions wrong. For each, explain the correct answer simply, name the likely misconception behind their answer (if skipped, say what is commonly confused), and give one short memory tip.\nReturn ONLY JSON: {\"summary\":string (2 sentences speaking directly to the student as \"you\", on the pattern in your mistakes),\"items\":[{\"id\":string,\"explanation\":string,\"misconception\":string,\"tip\":string}]}\n\nMISTAKES:\n"+JSON.stringify(payload));
   S.tutor={summary:String(r.summary||""),items:Array.isArray(r.items)?r.items:[]};
   setAgent("tutor","done",wrong.length+" explained");
 }
@@ -231,6 +231,7 @@ function startPipeline(){
   S.tutor=null;S.plan=null;S.questions=[];S.answers={};S.submitted=false;
   guarded(async function(){
     S.stage="working";
+    render();
     try{
       await runExtractor();
       await runQuiz();
