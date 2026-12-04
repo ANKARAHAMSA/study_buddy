@@ -31,27 +31,27 @@ The Planner uses spaced repetition: weak concepts appear early and return on lat
 
 ```
 index.html     The whole front end (HTML, CSS, JS)
-api/ask.js     Vercel serverless function that calls the Anthropic API
+api/ask.js     Vercel serverless function that calls the Gemini or Anthropic API
 ```
 
 ## Run it
 
-You need an [Anthropic API key](https://console.anthropic.com/).
+You need an API key from [Google AI Studio](https://aistudio.google.com/api-keys) (Gemini, has a free tier) or from the [Anthropic console](https://console.anthropic.com/).
 
 ### Deploy on Vercel (free Hobby plan)
 
 1. Import this repository at [vercel.com/new](https://vercel.com/new).
 2. Leave the framework preset as **Other**. No build command is needed.
-3. Under **Environment Variables**, add `ANTHROPIC_API_KEY` with your key.
+3. Under **Environment Variables**, add `GEMINI_API_KEY` with your key (or `ANTHROPIC_API_KEY` to use Claude). Enable it for Production.
 4. Deploy.
 
-Optional: set `ANTHROPIC_MODEL` to use a different model (default `claude-sonnet-5-5`).
+Optional: set `GEMINI_MODEL` (default `gemini-3.5-flash`) or `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). If both keys are set, Gemini is used. Redeploy after changing variables.
 
 ### Run locally
 
 ```bash
 npm i -g vercel
-export ANTHROPIC_API_KEY=your-key-here
+export GEMINI_API_KEY=your-key-here
 vercel dev
 ```
 
@@ -59,9 +59,9 @@ Then open the URL it prints.
 
 ## Notes
 
-- **Cost:** every visitor's quiz and plan runs on your API key. Set a monthly spend limit in the Anthropic console before sharing the link publicly.
+- **Cost:** every visitor's quiz and plan runs on your API key. On a free Gemini key, heavy use hits rate limits; on a paid key, set a spend limit in the provider console before sharing the link publicly.
 - **Scanned PDFs** have no text layer and will fail. Paste the text instead.
-- **Privacy:** notes are sent to the Anthropic API through your Vercel function. Nothing is stored.
+- **Privacy:** notes are sent to the AI provider through your Vercel function. Nothing is stored.
 - Notes longer than about 24,000 characters are trimmed before extraction.
 
 ## Ideas for next steps

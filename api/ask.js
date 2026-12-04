@@ -1,8 +1,67 @@
-// Vercel serverless function: forwards a prompt to the Anthropic API.
-// Requires the ANTHROPIC_API_KEY environment variable (set it in Vercel).
-// Optional: ANTHROPIC_MODEL (default claude-sonnet-5-5).
+// Vercel serverless function: forwards a prompt to an LLM API.
+// Provider is chosen by which key is set in Vercel environment variables:
+//   GEMINI_API_KEY     -> Google Gemini (optional GEMINI_MODEL, default gemini-3.5-flash)
+//   ANTHROPIC_API_KEY  -> Anthropic Claude (optional ANTHROPIC_MODEL, default claude-sonnet-5-5)
+// If both are set, Gemini is used.
 
 const MAX_PROMPT_CHARS = 40000;
+
+async function askGemini(prompt, key) {
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+  const r = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(model) +
+      ":generateContent",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 8192,
+        },
+      }),
+    }
+  );
+  const data = await r.json();
+  if (!r.ok) {
+    const msg = (data && data.error && data.error.message) || "Gemini API error.";
+    const e = new Error(msg);
+    e.status = r.status;
+    throw e;
+  }
+  const cand = data.candidates && data.candidates[0];
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  return parts.map((p) => p.text || "").join("");
+}
+
+async function askAnthropic(prompt, key) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": key,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+      max_tokens: 4096,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) {
+    const msg = (data && data.error && data.error.message) || "Anthropic API error.";
+    const e = new Error(msg);
+    e.status = r.status;
+    throw e;
+  }
+  return (data.content || [])
+    .filter((b) => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+}
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -10,9 +69,12 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Use POST." });
   }
 
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) {
-    return res.status(500).json({ error: "Server is missing ANTHROPIC_API_KEY." });
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (!geminiKey && !anthropicKey) {
+    return res
+      .status(500)
+      .json({ error: "Server is missing GEMINI_API_KEY (or ANTHROPIC_API_KEY)." });
   }
 
   let prompt = req.body && req.body.prompt;
@@ -27,30 +89,13 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-        max_tokens: 4096,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
-    const data = await r.json();
-    if (!r.ok) {
-      const msg = (data && data.error && data.error.message) || "Anthropic API error.";
-      return res.status(502).json({ error: msg });
-    }
-    const text = (data.content || [])
-      .filter((b) => b.type === "text")
-      .map((b) => b.text)
-      .join("");
+    const text = geminiKey
+      ? await askGemini(prompt, geminiKey)
+      : await askAnthropic(prompt, anthropicKey);
     return res.status(200).json({ text });
   } catch (e) {
-    return res.status(502).json({ error: "Could not reach the Anthropic API." });
+    const status = e && e.status === 429 ? 429 : 502;
+    const msg = e && e.status ? e.message : "Could not reach the AI service.";
+    return res.status(status).json({ error: msg });
   }
 };
